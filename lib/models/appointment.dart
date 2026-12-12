@@ -13,6 +13,7 @@ class Appointment {
 
   final String id;
   final String patientId;
+  final String patientUid; // login account id of the patient
   final String patientName;
   final String doctorId;
   final DateTime dateTime;
@@ -31,6 +32,7 @@ class Appointment {
     this.status = scheduled,
     this.requestType = requestNone,
     this.requestNote = '',
+    this.patientUid = '',
   });
 
   // The patient has asked to change or cancel and the doctor has not answered
@@ -45,6 +47,7 @@ class Appointment {
   Map<String, dynamic> toMap() {
     return {
       'patientId': patientId,
+      'patientUid': patientUid,
       'patientName': patientName,
       'doctorId': doctorId,
       'dateTime': Timestamp.fromDate(dateTime),
@@ -59,6 +62,7 @@ class Appointment {
     return Appointment(
       id: id,
       patientId: map['patientId'] ?? '',
+      patientUid: map['patientUid'] ?? '',
       patientName: map['patientName'] ?? '',
       doctorId: map['doctorId'] ?? '',
       dateTime: (map['dateTime'] as Timestamp?)?.toDate() ?? DateTime.now(),

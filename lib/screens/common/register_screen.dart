@@ -170,7 +170,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         label: 'Password',
                         icon: Icons.lock_outline,
                         obscureText: _hidePassword,
-                        validator: Validators.password,
+                        validator: Validators.newPassword,
                         suffixIcon: IconButton(
                           icon: Icon(
                             _hidePassword

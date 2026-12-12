@@ -1,3 +1,5 @@
+import 'reading.dart';
+
 class Patient {
   final String id;
   final String doctorId;
@@ -10,6 +12,10 @@ class Patient {
   final String careInstructions;
   final String followUpPlan;
   final String photo; // profile picture (base64 text), '' = none
+  final String uid; // login account id ('' = older patient, email login)
+  final String patientCode; // 6-digit code ('' = none)
+  final bool passwordSet; // false until the patient chooses a password
+  final List<String> monitoredReadings; // readings this patient should record
 
   Patient({
     required this.id,
@@ -23,6 +29,10 @@ class Patient {
     required this.careInstructions,
     required this.followUpPlan,
     this.photo = '',
+    this.uid = '',
+    this.patientCode = '',
+    this.passwordSet = true,
+    this.monitoredReadings = Reading.defaultMonitored,
   });
 
   Map<String, dynamic> toMap() {
@@ -36,6 +46,7 @@ class Patient {
       'condition': condition,
       'careInstructions': careInstructions,
       'followUpPlan': followUpPlan,
+      'monitoredReadings': monitoredReadings,
     };
   }
 
@@ -52,6 +63,14 @@ class Patient {
       careInstructions: map['careInstructions'] ?? '',
       followUpPlan: map['followUpPlan'] ?? '',
       photo: map['photo'] ?? '',
+      uid: map['uid'] ?? '',
+      patientCode: map['patientCode'] ?? '',
+      passwordSet: map['passwordSet'] ?? true,
+      monitoredReadings: map['monitoredReadings'] == null
+          ? Reading.defaultMonitored
+          : (map['monitoredReadings'] as List)
+          .map((e) => e.toString())
+          .toList(),
     );
   }
 }

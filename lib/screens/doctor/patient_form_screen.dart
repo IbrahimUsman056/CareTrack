@@ -1,11 +1,16 @@
+import 'package:firebase_auth/firebase_auth.dart' hide AuthProvider;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/phone_utils.dart';
 import '../../core/utils/validators.dart';
 import '../../models/patient.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/patient_invite_service.dart';
 import '../../services/patient_service.dart';
 import '../../widgets/custom_text_field.dart';
+import 'patient_invite_screen.dart';
+import '../../models/reading.dart';
 
 class PatientFormScreen extends StatefulWidget {
   final Patient? patient; // null = add new, not null = edit
@@ -19,17 +24,18 @@ class PatientFormScreen extends StatefulWidget {
 class _PatientFormScreenState extends State<PatientFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _service = PatientService();
+  final _inviteService = PatientInviteService();
 
   late final TextEditingController _nameController;
   late final TextEditingController _ageController;
   late final TextEditingController _phoneController;
-  late final TextEditingController _emailController;
   late final TextEditingController _conditionController;
   late final TextEditingController _careController;
   late final TextEditingController _followUpController;
 
   String _gender = 'Male';
   bool _saving = false;
+  late Set<String> _monitored; // readings this patient should record
 
   bool get _isEdit => widget.patient != null;
 
@@ -41,11 +47,11 @@ class _PatientFormScreenState extends State<PatientFormScreen> {
     _ageController =
         TextEditingController(text: p != null ? p.age.toString() : '');
     _phoneController = TextEditingController(text: p?.phone ?? '');
-    _emailController = TextEditingController(text: p?.email ?? '');
     _conditionController = TextEditingController(text: p?.condition ?? '');
     _careController = TextEditingController(text: p?.careInstructions ?? '');
     _followUpController = TextEditingController(text: p?.followUpPlan ?? '');
     if (p != null && p.gender.isNotEmpty) _gender = p.gender;
+    _monitored = p != null ? {...p.monitoredReadings} : <String>{};
   }
 
   @override
@@ -53,15 +59,31 @@ class _PatientFormScreenState extends State<PatientFormScreen> {
     _nameController.dispose();
     _ageController.dispose();
     _phoneController.dispose();
-    _emailController.dispose();
     _conditionController.dispose();
     _careController.dispose();
     _followUpController.dispose();
     super.dispose();
   }
 
+  void _fail(String message) {
+    if (!mounted) return;
+    setState(() => _saving = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: AppColors.red),
+    );
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
+    if (_monitored.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select at least one reading to monitor'),
+          backgroundColor: AppColors.red,
+        ),
+      );
+      return;
+    }
 
     final doctorId = context.read<AuthProvider>().user!.uid;
     setState(() => _saving = true);
@@ -74,29 +96,39 @@ class _PatientFormScreenState extends State<PatientFormScreen> {
         age: int.parse(_ageController.text.trim()),
         gender: _gender,
         phone: _phoneController.text.trim(),
-        email: _emailController.text.trim().toLowerCase(),
+        email: widget.patient?.email ?? '', // kept for older patients
         condition: _conditionController.text.trim(),
         careInstructions: _careController.text.trim(),
         followUpPlan: _followUpController.text.trim(),
+        monitoredReadings: Reading.allTypes.where(_monitored.contains).toList(),
       );
 
       if (_isEdit) {
         await _service.updatePatient(patient);
+        if (mounted) Navigator.pop(context);
       } else {
-        await _service.addPatient(patient);
-      }
+        final invite = await _inviteService.createPatient(
+          patient: patient,
+          doctorId: doctorId,
+        );
+        if (!mounted) return;
 
-      if (mounted) Navigator.pop(context);
-    } catch (e) {
-      if (mounted) {
-        setState(() => _saving = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not save. Please try again.'),
-            backgroundColor: AppColors.red,
+        // Show the code + password screen instead of this form
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (_) => PatientInviteScreen(invite: invite),
           ),
         );
       }
+    } on FirebaseAuthException catch (e) {
+      _fail(
+        e.code == 'network-request-failed'
+            ? 'No internet connection.'
+            : 'Could not create the patient login. Please try again.',
+      );
+    } catch (_) {
+      _fail('Could not save. Please check your internet and try again.');
     }
   }
 
@@ -164,18 +196,12 @@ class _PatientFormScreenState extends State<PatientFormScreen> {
                 const SizedBox(height: 16),
                 CustomTextField(
                   controller: _phoneController,
-                  label: 'Phone number',
-                  icon: Icons.phone_outlined,
+                  label: 'WhatsApp number (e.g. 03001234567)',
+                  icon: Icons.chat_outlined,
                   keyboardType: TextInputType.phone,
-                  validator: (v) => Validators.required(v, 'a phone number'),
-                ),
-                const SizedBox(height: 16),
-                CustomTextField(
-                  controller: _emailController,
-                  label: 'Patient email (used for their login)',
-                  icon: Icons.email_outlined,
-                  keyboardType: TextInputType.emailAddress,
-                  validator: Validators.email,
+                  validator: (v) => PhoneUtils.isValid(v ?? '')
+                      ? null
+                      : 'Enter a valid WhatsApp number',
                 ),
                 const SizedBox(height: 16),
                 CustomTextField(
@@ -198,6 +224,72 @@ class _PatientFormScreenState extends State<PatientFormScreen> {
                   icon: Icons.event_note_outlined,
                   maxLines: 3,
                 ),
+                const SizedBox(height: 24),
+                const Text(
+                  'Readings to monitor',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.indigo,
+                    fontSize: 16,
+                  ),
+                ),
+                const Text(
+                  'Your patient sees these first. They can still record the '
+                      'other readings if needed.',
+                  style: TextStyle(fontSize: 12, color: AppColors.greyText),
+                ),
+                const SizedBox(height: 4),
+                for (final type in Reading.allTypes)
+                  CheckboxListTile(
+                    value: _monitored.contains(type),
+                    onChanged: (checked) {
+                      setState(() {
+                        if (checked == true) {
+                          _monitored.add(type);
+                        } else {
+                          _monitored.remove(type);
+                        }
+                      });
+                    },
+                    activeColor: AppColors.indigo,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    secondary: Icon(
+                      Reading.iconFor(type),
+                      color: AppColors.red,
+                    ),
+                    title: Text(Reading.labelFor(type)),
+                    subtitle: Text(Reading.unitFor(type)),
+                  ),
+                if (!_isEdit) ...[
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.indigo.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          color: AppColors.indigo,
+                          size: 20,
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'A patient code and a temporary password will be '
+                                'created. On the next screen you can send them to '
+                                'the patient on WhatsApp.',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 24),
                 ElevatedButton(
                   onPressed: _saving ? null : _save,

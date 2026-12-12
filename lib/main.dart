@@ -5,9 +5,11 @@ import 'package:provider/provider.dart';
 import 'providers/auth_provider.dart';
 import 'firebase_options.dart';
 import 'services/notification_service.dart';
+import 'package:flutter/services.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );

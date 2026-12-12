@@ -17,8 +17,20 @@ class AppointmentService {
     });
   }
 
-  Stream<List<Appointment>> streamForPatient(String patientId) =>
-      _stream(_col.where('patientId', isEqualTo: patientId));
+  // Doctor: the appointments of ONE of their patients
+  Stream<List<Appointment>> streamForPatientByDoctor(
+      String patientId,
+      String doctorId,
+      ) =>
+      _stream(
+        _col
+            .where('doctorId', isEqualTo: doctorId)
+            .where('patientId', isEqualTo: patientId),
+      );
+
+  // Patient: their own appointments (matched by login account)
+  Stream<List<Appointment>> streamForPatientUser(String patientUid) =>
+      _stream(_col.where('patientUid', isEqualTo: patientUid));
 
   Stream<List<Appointment>> streamForDoctor(String doctorId) =>
       _stream(_col.where('doctorId', isEqualTo: doctorId));

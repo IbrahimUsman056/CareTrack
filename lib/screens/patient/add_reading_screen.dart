@@ -7,12 +7,14 @@ import '../../widgets/custom_text_field.dart';
 
 class AddReadingScreen extends StatefulWidget {
   final String patientId;
-  final String initialType;
+  final String? initialType;
+  final List<String> monitored; // readings the doctor asked for
 
   const AddReadingScreen({
     super.key,
     required this.patientId,
-    this.initialType = Reading.sugar,
+    this.initialType,
+    this.monitored = Reading.defaultMonitored,
   });
 
   @override
@@ -33,7 +35,7 @@ class _AddReadingScreenState extends State<AddReadingScreen> {
   @override
   void initState() {
     super.initState();
-    _type = widget.initialType;
+    _type = widget.initialType ?? Reading.sortedFor(widget.monitored).first;
   }
 
   @override
@@ -138,6 +140,11 @@ class _AddReadingScreenState extends State<AddReadingScreen> {
   @override
   Widget build(BuildContext context) {
     const numberKeyboard = TextInputType.numberWithOptions(decimal: true);
+    final assigned =
+    Reading.allTypes.where(widget.monitored.contains).toList();
+    final others = Reading.allTypes
+        .where((type) => !widget.monitored.contains(type))
+        .toList();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Add Reading')),
@@ -157,11 +164,23 @@ class _AddReadingScreenState extends State<AddReadingScreen> {
                 Wrap(
                   spacing: 8,
                   children: [
-                    _typeChip(Reading.sugar),
-                    _typeChip(Reading.bp),
-                    _typeChip(Reading.weight),
+                    for (final type in assigned) _typeChip(type),
                   ],
                 ),
+                if (others.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  const Text(
+                    'Other readings',
+                    style: TextStyle(fontSize: 12, color: AppColors.greyText),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 8,
+                    children: [
+                      for (final type in others) _typeChip(type),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 20),
 
                 // Sugar and weight: one field. Blood pressure: two fields.
@@ -181,21 +200,17 @@ class _AddReadingScreenState extends State<AddReadingScreen> {
                     keyboardType: numberKeyboard,
                     validator: (v) => _checkRange(v, 30, 200),
                   ),
-                ] else if (_type == Reading.weight)
+                ] else
                   CustomTextField(
                     controller: _valueController,
-                    label: 'Weight (kg)',
-                    icon: Icons.monitor_weight_outlined,
+                    label: Reading.inputLabel(_type),
+                    icon: Reading.iconFor(_type),
                     keyboardType: numberKeyboard,
-                    validator: (v) => _checkRange(v, 1, 500),
-                  )
-                else
-                  CustomTextField(
-                    controller: _valueController,
-                    label: 'Blood sugar (mg/dL)',
-                    icon: Icons.water_drop_outlined,
-                    keyboardType: numberKeyboard,
-                    validator: (v) => _checkRange(v, 10, 1000),
+                    validator: (v) => _checkRange(
+                      v,
+                      Reading.minFor(_type),
+                      Reading.maxFor(_type),
+                    ),
                   ),
 
                 const SizedBox(height: 16),

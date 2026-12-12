@@ -10,11 +10,13 @@ import '../../widgets/custom_text_field.dart';
 class AppointmentFormScreen extends StatefulWidget {
   final String patientId;
   final String patientName;
+  final String patientUid;
 
   const AppointmentFormScreen({
     super.key,
     required this.patientId,
     required this.patientName,
+    required this.patientUid,
   });
 
   @override
@@ -89,6 +91,7 @@ class _AppointmentFormScreenState extends State<AppointmentFormScreen> {
           id: '',
           patientId: widget.patientId,
           patientName: widget.patientName,
+          patientUid: widget.patientUid,
           doctorId: doctorId,
           dateTime: dateTime,
           reason: _reasonController.text.trim(),

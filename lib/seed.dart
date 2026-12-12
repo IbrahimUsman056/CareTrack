@@ -80,12 +80,13 @@ class DatabaseSeeder {
 
   static const _Account doctor =
   _Account('Rashaf Jamil', 'rashaf@caretrack.test', 'doctor');
+  // Patients log in with a 6-digit code (the hidden email is code@patients...)
   static const _Account ibrahim =
-  _Account('Ibrahim', 'ibrahim@caretrack.test', 'patient');
+  _Account('Ibrahim', '482913@patients.caretrack.app', 'patient');
   static const _Account abdullah =
-  _Account('Abdullah', 'abdullah@caretrack.test', 'patient');
+  _Account('Abdullah', '571024@patients.caretrack.app', 'patient');
   static const _Account durefishan =
-  _Account('Durefishan', 'durefishan@caretrack.test', 'patient');
+  _Account('Durefishan', '639875@patients.caretrack.app', 'patient');
 
   static const List<_Account> accounts = [
     doctor,
@@ -99,6 +100,8 @@ class DatabaseSeeder {
   final Random _rnd = Random(7); // fixed seed = similar data every run
   final DateTime _now = DateTime.now();
   late final _Writer _writer = _Writer(_db);
+  final Map<String, String> _uidByName = {}; // patient name -> login uid
+  final Map<String, String> _patientUidById = {}; // patient doc id -> login uid
 
   int _readingCount = 0;
   int _medicineCount = 0;
@@ -121,6 +124,7 @@ class DatabaseSeeder {
     for (final a in accounts) {
       final uid = await _ensureAccount(a.email);
       uids[a.email] = uid;
+      _uidByName[a.name] = uid;
       _writer.set(
         _db.collection('users').doc(uid),
         AppUser(uid: uid, name: a.name, email: a.email, role: a.role).toMap(),
@@ -169,6 +173,7 @@ class DatabaseSeeder {
 
     deleted += await _deleteAll(_db.collection('patients'));
     deleted += await _deleteAll(_db.collection('appointments'));
+    deleted += await _deleteAll(_db.collection('patientCodes'));
     deleted += await _deleteAll(_db.collection('users'));
     return deleted;
   }
@@ -236,9 +241,26 @@ class DatabaseSeeder {
   }
 
   DocRef _createPatient(Patient patient) {
+    final account = accounts.firstWhere((a) => a.name == patient.name);
+    final uid = _uidByName[patient.name]!;
+    final code = account.email.split('@').first;
+
     final ref = _db.collection('patients').doc();
+    _patientUidById[ref.id] = uid;
+
     _writer.set(ref, {
       ...patient.toMap(),
+      'email': '', // patients log in with their code, not an email
+      'uid': uid,
+      'patientCode': code,
+      'passwordSet': true, // demo patients keep the demo password
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    // The code is reserved, exactly like in the real "Add patient" flow
+    _writer.set(_db.collection('patientCodes').doc(code), {
+      'patientId': ref.id,
+      'doctorId': patient.doctorId,
       'createdAt': FieldValue.serverTimestamp(),
     });
     return ref;
@@ -319,6 +341,7 @@ class DatabaseSeeder {
     final appointment = Appointment(
       id: '',
       patientId: patient.id,
+      patientUid: _patientUidById[patient.id] ?? '',
       patientName: patientName,
       doctorId: doctorUid,
       dateTime: DateTime(_now.year, _now.month, _now.day + daysFromNow, hour),
@@ -693,10 +716,10 @@ class _SeedScreenState extends State<SeedScreen> {
                   child: const SelectableText(
                     'Login accounts (password for all: '
                         '${DatabaseSeeder.password})\n\n'
-                        'Doctor:  rashaf@caretrack.test\n'
-                        'Patient: ibrahim@caretrack.test\n'
-                        'Patient: abdullah@caretrack.test\n'
-                        'Patient: durefishan@caretrack.test',
+                        'Doctor (email): rashaf@caretrack.test\n'
+                        'Ibrahim (code): 482913\n'
+                        'Abdullah (code): 571024\n'
+                        'Durefishan (code): 639875',
                     style: TextStyle(color: AppColors.white),
                   ),
                 ),

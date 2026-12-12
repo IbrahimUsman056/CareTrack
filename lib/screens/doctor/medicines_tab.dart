@@ -4,6 +4,7 @@ import '../../models/medicine.dart';
 import '../../services/patient_service.dart';
 import '../../widgets/medicine_planner.dart';
 import 'medicine_form_screen.dart';
+import '../../widgets/state_views.dart';
 
 class MedicinesTab extends StatelessWidget {
   final String patientId;
@@ -60,6 +61,7 @@ class MedicinesTab extends StatelessWidget {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
+          if (snapshot.hasError) return const ErrorView();
           final medicines = snapshot.data ?? [];
 
           if (medicines.isEmpty) {

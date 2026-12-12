@@ -5,6 +5,7 @@ import '../services/auth_service.dart';
 import '../services/notification_service.dart';
 import 'dart:convert';
 import 'dart:typed_data';
+import '../core/utils/patient_code.dart';
 
 class AuthProvider extends ChangeNotifier {
   final AuthService _service = AuthService();
@@ -44,7 +45,10 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      _user = await _service.login(email: email.trim(), password: password);
+      _user = await _service.login(
+        email: PatientCode.loginEmail(email),
+        password: password,
+      );
       if (_user == null) {
         _error = 'Account profile not found. Please register again.';
         await _service.logout();
@@ -118,7 +122,10 @@ class AuthProvider extends ChangeNotifier {
       case 'user-not-found':
       case 'wrong-password':
       case 'invalid-credential':
-        return 'Incorrect email or password.';
+        return 'Incorrect login details. Please check your email or '
+            'patient code and your password.';
+      case 'too-many-requests':
+        return 'Too many attempts. Please wait a few minutes and try again.';
       case 'email-already-in-use':
         return 'This email is already registered.';
       case 'weak-password':

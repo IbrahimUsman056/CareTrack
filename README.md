@@ -191,3 +191,8 @@ Subcollections for readings, medicines, and tests keep queries simple and make s
 - Commit after every working feature.
 - Test on a real phone before Phase 6, since notifications behave differently on emulators.
 - Use plain `setState` or Provider; skip Bloc.
+
+Whenever you modify your app, use these three commands:
+git add .
+git commit -m "Updated app features"
+git push

@@ -71,6 +71,7 @@ class ReadingChart extends StatelessWidget {
     minY = (minY / yInterval).floorToDouble() * yInterval;
     maxY = (maxY / yInterval).ceilToDouble() * yInterval;
     if (minY < 0) minY = 0;
+    if (type == Reading.spo2 && maxY > 100) maxY = 100;
 
     // ---------- X axis range ----------
     final realSpan = mainSpots.last.x;

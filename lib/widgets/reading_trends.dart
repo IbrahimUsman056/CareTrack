@@ -8,8 +8,13 @@ import 'reading_chart.dart';
 // patient Home), so it does not scroll on its own.
 class ReadingTrends extends StatefulWidget {
   final String patientId;
+  final List<String> monitored;
 
-  const ReadingTrends({super.key, required this.patientId});
+  const ReadingTrends({
+    super.key,
+    required this.patientId,
+    this.monitored = Reading.defaultMonitored,
+  });
 
   @override
   State<ReadingTrends> createState() => _ReadingTrendsState();
@@ -19,12 +24,13 @@ class _ReadingTrendsState extends State<ReadingTrends> {
   final _service = ReadingService();
   late final Stream<List<Reading>> _stream;
 
-  String _type = Reading.sugar;
+  late String _type;
   int _days = 30; // 0 means "All"
 
   @override
   void initState() {
     super.initState();
+    _type = Reading.sortedFor(widget.monitored).first;
     _stream = _service.streamReadings(widget.patientId);
   }
 
@@ -131,12 +137,12 @@ class _ReadingTrendsState extends State<ReadingTrends> {
           scrollDirection: Axis.horizontal,
           child: Row(
             children: [
-              _chip('Blood Sugar', _type == Reading.sugar,
-                      () => setState(() => _type = Reading.sugar)),
-              _chip('Blood Pressure', _type == Reading.bp,
-                      () => setState(() => _type = Reading.bp)),
-              _chip('Weight', _type == Reading.weight,
-                      () => setState(() => _type = Reading.weight)),
+              for (final type in Reading.sortedFor(widget.monitored))
+                _chip(
+                  Reading.chipLabel(type),
+                  _type == type,
+                      () => setState(() => _type = type),
+                ),
             ],
           ),
         ),

@@ -4,6 +4,7 @@ import '../../models/patient.dart';
 import '../../widgets/reminder_card.dart';
 import '../../services/patient_service.dart';
 import '../../widgets/profile_photo_picker.dart';
+import '../../widgets/security_card.dart';
 
 class PatientProfileTab extends StatelessWidget {
   final Patient patient;
@@ -63,8 +64,9 @@ class PatientProfileTab extends StatelessWidget {
           Icons.cake_outlined,
           '${patient.age} yrs • ${patient.gender}',
         ),
-        _item('Phone', Icons.phone_outlined, patient.phone),
-        _item('Email', Icons.email_outlined, patient.email),
+        _item('WhatsApp number', Icons.phone_outlined, patient.phone),
+        if (patient.email.isNotEmpty)
+          _item('Email', Icons.email_outlined, patient.email),
         _item('Condition', Icons.monitor_heart_outlined, patient.condition),
         _item(
           'Care instructions',
@@ -76,6 +78,7 @@ class PatientProfileTab extends StatelessWidget {
           Icons.event_note_outlined,
           patient.followUpPlan,
         ),
+        SecurityCard(patient: patient),
         const SizedBox(height: 4),
         const ReminderCard(),
       ],

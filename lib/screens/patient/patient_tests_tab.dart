@@ -8,6 +8,7 @@ import '../../services/report_service.dart';
 import '../../services/test_service.dart';
 import '../../widgets/test_card.dart';
 import '../common/report_viewer_screen.dart';
+import '../../widgets/state_views.dart';
 
 class PatientTestsTab extends StatefulWidget {
   final String patientId;
@@ -242,6 +243,7 @@ class _PatientTestsTabState extends State<PatientTestsTab> {
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return const Center(child: CircularProgressIndicator());
               }
+              if (snapshot.hasError) return const ErrorView();
               final tests = snapshot.data ?? [];
 
               if (tests.isEmpty) {

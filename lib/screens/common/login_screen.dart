@@ -157,10 +157,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 20),
                       CustomTextField(
                         controller: _emailController,
-                        label: 'Email',
-                        icon: Icons.email_outlined,
+                        label: 'Email or patient code',
+                        icon: Icons.person_outline,
                         keyboardType: TextInputType.emailAddress,
-                        validator: Validators.email,
+                        validator: Validators.emailOrCode,
                       ),
                       const SizedBox(height: 16),
                       CustomTextField(

@@ -4,6 +4,8 @@ import '../../core/constants/app_colors.dart';
 import '../../models/appointment.dart';
 import '../../services/appointment_service.dart';
 import '../../widgets/appointment_card.dart';
+import 'package:provider/provider.dart';
+import '../../providers/auth_provider.dart';
 
 class PatientAppointmentsTab extends StatefulWidget {
   final String patientId;
@@ -21,7 +23,8 @@ class _PatientAppointmentsTabState extends State<PatientAppointmentsTab> {
   @override
   void initState() {
     super.initState();
-    _stream = _service.streamForPatient(widget.patientId);
+    final uid = context.read<AuthProvider>().user!.uid;
+    _stream = _service.streamForPatientUser(uid);
   }
 
   Future<String?> _askNote(String title) {

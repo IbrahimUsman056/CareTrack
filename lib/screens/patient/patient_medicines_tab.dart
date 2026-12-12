@@ -4,6 +4,7 @@ import '../../core/constants/app_colors.dart';
 import '../../models/medicine.dart';
 import '../../services/patient_service.dart';
 import '../../widgets/medicine_planner.dart';
+import '../../widgets/state_views.dart';
 
 class PatientMedicinesTab extends StatefulWidget {
   final String patientId;
@@ -106,6 +107,7 @@ class _PatientMedicinesTabState extends State<PatientMedicinesTab> {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(child: CircularProgressIndicator());
         }
+        if (snapshot.hasError) return const ErrorView();
         final medicines = snapshot.data ?? [];
 
         if (medicines.isEmpty) {

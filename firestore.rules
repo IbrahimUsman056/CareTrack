@@ -1,0 +1,231 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------------
+    //  Helper functions
+    // ------------------------------------------------------------------
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSelf(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    // The logged-in user registered as a doctor
+    function isDoctor() {
+      return signedIn()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'doctor';
+    }
+
+    function patientData(patientId) {
+      return get(/databases/$(database)/documents/patients/$(patientId)).data;
+    }
+
+    // The logged-in user is the doctor who owns this patient
+    function isDoctorOfPatient(patientId) {
+      return signedIn() && patientData(patientId).doctorId == request.auth.uid;
+    }
+
+    // The logged-in user is this patient (matched by login account id)
+    function isPatientSelf(patientId) {
+      return signedIn() && patientData(patientId).uid == request.auth.uid;
+    }
+
+    function isDoctorOrPatient(patientId) {
+      return isDoctorOfPatient(patientId) || isPatientSelf(patientId);
+    }
+
+    // ------------------------------------------------------------------
+    //  Data checks (the same limits the app forms use)
+    // ------------------------------------------------------------------
+
+    function validPatient(p) {
+      return p.name is string && p.name.size() > 0 && p.name.size() <= 100
+          && p.age is int && p.age >= 0 && p.age <= 120
+          && p.gender in ['Male', 'Female', 'Other']
+          && p.phone is string && p.phone.size() >= 7 && p.phone.size() <= 30
+          && p.condition is string && p.condition.size() > 0 && p.condition.size() <= 300
+          && p.careInstructions is string && p.careInstructions.size() <= 2000
+          && p.followUpPlan is string && p.followUpPlan.size() <= 2000;
+    }
+
+    function validReading(r) {
+      return r.keys().hasAll(['type', 'value', 'note', 'dateTime'])
+          && r.keys().hasOnly(['type', 'value', 'value2', 'note', 'dateTime'])
+          && r.type in ['sugar', 'bp', 'weight']
+          && r.value is number && r.value > 0 && r.value <= 1000
+          && r.note is string && r.note.size() <= 300
+          && r.dateTime is timestamp
+          && (!('value2' in r) || (r.value2 is number && r.value2 > 0 && r.value2 <= 400));
+    }
+
+    function validMedicine(m) {
+      return m.name is string && m.name.size() > 0 && m.name.size() <= 100
+          && m.dose is string && m.dose.size() <= 100
+          && m.notes is string && m.notes.size() <= 300
+          && m.days is list && m.days.size() >= 1 && m.days.size() <= 7
+          && m.times is list && m.times.size() >= 1 && m.times.size() <= 3;
+    }
+
+    function validTest(t) {
+      return t.name is string && t.name.size() > 0 && t.name.size() <= 100
+          && t.dueDate is timestamp
+          && t.notes is string && t.notes.size() <= 300
+          && t.isDone is bool;
+    }
+
+    function validAppointmentFields(a) {
+      return a.dateTime is timestamp
+          && a.status in ['scheduled', 'completed', 'cancelled']
+          && a.requestType in ['none', 'change', 'cancel']
+          && a.requestNote is string && a.requestNote.size() <= 500;
+    }
+
+    // ------------------------------------------------------------------
+    //  users: everybody can only touch their own profile
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isSelf(userId);
+
+      allow create: if isSelf(userId)
+          && request.resource.data.keys().hasAll(['name', 'email', 'role'])
+          && request.resource.data.keys().hasOnly(['name', 'email', 'role'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 100
+          && request.resource.data.email is string
+          && request.resource.data.role in ['doctor', 'patient'];
+
+      // Only the profile picture can be changed (never the role)
+      allow update: if isSelf(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo'])
+          && request.resource.data.photo is string
+          && request.resource.data.photo.size() < 600000;
+    }
+
+    // ------------------------------------------------------------------
+    //  patientCodes: reserved login codes (doctors only)
+    // ------------------------------------------------------------------
+    match /patientCodes/{code} {
+      allow get: if isDoctor();
+
+      allow create: if isDoctor()
+          && request.resource.data.keys().hasOnly(['patientId', 'doctorId', 'createdAt'])
+          && request.resource.data.doctorId == request.auth.uid;
+    }
+
+    // ------------------------------------------------------------------
+    //  patients (and everything inside them)
+    // ------------------------------------------------------------------
+    match /patients/{patientId} {
+
+      // The doctor who owns the patient, and the patient themselves
+      allow read: if signedIn()
+          && (resource.data.doctorId == request.auth.uid
+              || resource.data.uid == request.auth.uid);
+
+      allow create: if isDoctor()
+          && request.resource.data.doctorId == request.auth.uid
+          && validPatient(request.resource.data);
+
+      allow update: if signedIn() && (
+            // doctor: can edit the record but never hand it to another doctor
+            (resource.data.doctorId == request.auth.uid
+              && request.resource.data.doctorId == resource.data.doctorId
+              && validPatient(request.resource.data))
+            ||
+            // patient: only their own picture and the "password chosen" flag
+            (resource.data.uid == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['photo', 'passwordSet'])
+              && request.resource.data.get('photo', '') is string
+              && request.resource.data.get('photo', '').size() < 600000
+              && request.resource.data.get('passwordSet', true) is bool)
+          );
+
+      allow delete: if signedIn() && resource.data.doctorId == request.auth.uid;
+
+      // ---- readings: the patient writes them, the doctor only reads ----
+      match /readings/{readingId} {
+        allow read: if isDoctorOrPatient(patientId);
+        allow create: if isPatientSelf(patientId) && validReading(request.resource.data);
+        allow delete: if isPatientSelf(patientId) || isDoctorOfPatient(patientId);
+      }
+
+      // ---- medicines: the doctor writes them, the patient only reads ----
+      match /medicines/{medicineId} {
+        allow read: if isDoctorOrPatient(patientId);
+        allow create, update: if isDoctorOfPatient(patientId) && validMedicine(request.resource.data);
+        allow delete: if isDoctorOfPatient(patientId);
+      }
+
+      // ---- tests: the doctor manages them, the patient attaches a report ----
+      match /tests/{testId} {
+        allow read: if isDoctorOrPatient(patientId);
+
+        allow create: if isDoctorOfPatient(patientId) && validTest(request.resource.data);
+
+        allow update: if
+            (isDoctorOfPatient(patientId) && validTest(request.resource.data))
+            ||
+            (isPatientSelf(patientId)
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reportName', 'reportType', 'reportUploadedAt'])
+              && request.resource.data.get('reportName', '') is string
+              && request.resource.data.get('reportName', '').size() <= 200
+              && request.resource.data.get('reportType', '') in ['', 'image', 'pdf']);
+
+        allow delete: if isDoctorOfPatient(patientId);
+
+        // the uploaded report file itself
+        match /files/{fileId} {
+          allow read: if isDoctorOrPatient(patientId);
+
+          allow create, update: if isPatientSelf(patientId)
+              && request.resource.data.keys().hasOnly(['data'])
+              && request.resource.data.data is string
+              && request.resource.data.data.size() < 1000000;
+
+          allow delete: if isDoctorOfPatient(patientId) || isPatientSelf(patientId);
+        }
+      }
+    }
+
+    // ------------------------------------------------------------------
+    //  appointments: the doctor manages them, the patient can only send
+    //  a change/cancel request
+    // ------------------------------------------------------------------
+    match /appointments/{appointmentId} {
+
+      allow read: if signedIn()
+          && (resource.data.doctorId == request.auth.uid
+              || resource.data.patientUid == request.auth.uid);
+
+      allow create: if isDoctor()
+          && request.resource.data.doctorId == request.auth.uid
+          && isDoctorOfPatient(request.resource.data.patientId)
+          && request.resource.data.patientUid is string
+          && request.resource.data.patientName is string
+          && request.resource.data.patientName.size() <= 100
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() <= 300
+          && validAppointmentFields(request.resource.data);
+
+      allow update: if signedIn() && (
+            (resource.data.doctorId == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['dateTime', 'status', 'requestType', 'requestNote', 'patientUid'])
+              && request.resource.data.patientUid is string
+              && validAppointmentFields(request.resource.data))
+            ||
+            (resource.data.patientUid == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['requestType', 'requestNote'])
+              && validAppointmentFields(request.resource.data))
+          );
+
+      allow delete: if signedIn() && resource.data.doctorId == request.auth.uid;
+    }
+  }
+}

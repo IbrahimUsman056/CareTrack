@@ -9,6 +9,9 @@ import '../../widgets/reading_list.dart';
 import '../../widgets/reading_trends.dart';
 import 'patient_form_screen.dart';
 import '../../widgets/user_avatar.dart';
+import '../../widgets/patient_access_card.dart';
+import '../../widgets/state_views.dart';
+import '../../models/reading.dart';
 
 class PatientDetailScreen extends StatelessWidget {
   final String patientId;
@@ -42,7 +45,7 @@ class PatientDetailScreen extends StatelessWidget {
 
     if (ok == true && context.mounted) {
       Navigator.pop(context); // leave this screen first
-      await _service.deletePatient(patient.id);
+      await _service.deletePatient(patient.id, patient.doctorId);
     }
   }
 
@@ -54,6 +57,13 @@ class PatientDetailScreen extends StatelessWidget {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
             body: Center(child: CircularProgressIndicator()),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Scaffold(
+            appBar: AppBar(),
+            body: const ErrorView(),
           );
         }
 
@@ -105,10 +115,14 @@ class PatientDetailScreen extends StatelessWidget {
             body: TabBarView(
               children: [
                 _OverviewTab(patient: patient),
-                ReadingList(patientId: patient.id, canDelete: false),
+                ReadingList(
+                  patientId: patient.id,
+                  canDelete: false,
+                  monitored: patient.monitoredReadings,
+                ),
                 MedicinesTab(patientId: patient.id),
                 DoctorTestsTab(patientId: patient.id),
-                DoctorAppointmentsTab(patientId: patient.id, patientName: patient.name),
+                DoctorAppointmentsTab(patientId: patient.id, patientName: patient.name, patientUid: patient.uid,),
               ],
             ),
           ),
@@ -170,21 +184,24 @@ class _OverviewTab extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  const Icon(Icons.email, size: 16, color: Colors.white70),
-                  const SizedBox(width: 6),
-                  Text(
-                    patient.email,
-                    style: const TextStyle(color: AppColors.white),
-                  ),
-                ],
-              ),
+              if (patient.email.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(Icons.email, size: 16, color: Colors.white70),
+                    const SizedBox(width: 6),
+                    Text(
+                      patient.email,
+                      style: const TextStyle(color: AppColors.white),
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
         const SizedBox(height: 16),
+        PatientAccessCard(patient: patient),
         _InfoCard(
           title: 'Condition',
           icon: Icons.monitor_heart_outlined,
@@ -200,8 +217,19 @@ class _OverviewTab extends StatelessWidget {
           icon: Icons.event_note_outlined,
           text: patient.followUpPlan,
         ),
+        _InfoCard(
+          title: 'Readings to monitor',
+          icon: Icons.monitor_heart_outlined,
+          text: Reading.allTypes
+              .where(patient.monitoredReadings.contains)
+              .map(Reading.labelFor)
+              .join(', '),
+        ),
         const SizedBox(height: 8),
-        ReadingTrends(patientId: patient.id),
+        ReadingTrends(
+          patientId: patient.id,
+          monitored: patient.monitoredReadings,
+        ),
       ],
     );
   }

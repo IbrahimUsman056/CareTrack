@@ -5,15 +5,19 @@ import '../../services/appointment_service.dart';
 import '../../widgets/appointment_card.dart';
 import 'appointment_actions.dart';
 import 'appointment_form_screen.dart';
+import 'package:provider/provider.dart';
+import '../../providers/auth_provider.dart';
 
 class DoctorAppointmentsTab extends StatefulWidget {
   final String patientId;
   final String patientName;
+  final String patientUid;
 
   const DoctorAppointmentsTab({
     super.key,
     required this.patientId,
     required this.patientName,
+    required this.patientUid,
   });
 
   @override
@@ -27,7 +31,8 @@ class _DoctorAppointmentsTabState extends State<DoctorAppointmentsTab> {
   @override
   void initState() {
     super.initState();
-    _stream = _service.streamForPatient(widget.patientId);
+    final doctorId = context.read<AuthProvider>().user!.uid;
+    _stream = _service.streamForPatientByDoctor(widget.patientId, doctorId);
   }
 
   @override
@@ -42,6 +47,7 @@ class _DoctorAppointmentsTabState extends State<DoctorAppointmentsTab> {
               builder: (_) => AppointmentFormScreen(
                 patientId: widget.patientId,
                 patientName: widget.patientName,
+                patientUid: widget.patientUid,
               ),
             ),
           );

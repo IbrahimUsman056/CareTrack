@@ -46,7 +46,7 @@ class PatientService {
     await _patients.doc(patient.id).update(patient.toMap());
   }
 
-  Future<void> deletePatient(String patientId) async {
+  Future<void> deletePatient(String patientId, String doctorId) async {
     // Delete the medicines inside this patient first
     final meds = await _patients.doc(patientId).collection('medicines').get();
     for (final doc in meds.docs) {
@@ -66,6 +66,7 @@ class PatientService {
 
     final appointments = await _db
         .collection('appointments')
+        .where('doctorId', isEqualTo: doctorId)
         .where('patientId', isEqualTo: patientId)
         .get();
     for (final doc in appointments.docs) {
@@ -75,16 +76,24 @@ class PatientService {
     await _patients.doc(patientId).delete();
   }
 
-  // Finds the patient record that matches a patient's login email
-  Stream<Patient?> streamPatientByEmail(String email) {
+  // Finds the logged-in patient's record.
+  // New accounts are matched by uid; older records are matched by email.
+  // Finds the logged-in patient's record (matched by login account id)
+  Stream<Patient?> streamPatientForUser(String uid) {
     return _patients
-        .where('email', isEqualTo: email.trim().toLowerCase())
+        .where('uid', isEqualTo: uid)
+        .limit(1)
         .snapshots()
-        .map((snap) {
+        .map<Patient?>((snap) {
       if (snap.docs.isEmpty) return null;
       final doc = snap.docs.first;
       return Patient.fromMap(doc.data(), doc.id);
     });
+  }
+
+  // Called after the patient has chosen their own password
+  Future<void> markPasswordSet(String patientId) async {
+    await _patients.doc(patientId).update({'passwordSet': true});
   }
 
   // ---------- Profile picture ----------

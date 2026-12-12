@@ -11,6 +11,8 @@ import 'patient_dashboard_tab.dart';
 import 'patient_care_tab.dart';
 import 'patient_profile_tab.dart';
 import '../../widgets/medicine_reminder_sync.dart';
+import 'change_password_screen.dart';
+import '../../widgets/state_views.dart';
 
 class PatientHomeScreen extends StatefulWidget {
   const PatientHomeScreen({super.key});
@@ -34,8 +36,8 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
   @override
   void initState() {
     super.initState();
-    final email = context.read<AuthProvider>().user!.email;
-    _patientStream = _service.streamPatientByEmail(email);
+    final user = context.read<AuthProvider>().user!;
+    _patientStream = _service.streamPatientForUser(user.uid);
   }
 
   void _logout() => confirmLogout(context);
@@ -51,11 +53,25 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
           );
         }
 
+        if (snapshot.hasError) {
+          return Scaffold(
+            appBar: AppBar(
+              title: const Text('My Health'),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.logout),
+                  onPressed: _logout,
+                ),
+              ],
+            ),
+            body: const ErrorView(),
+          );
+        }
+
         final patient = snapshot.data;
 
         // Doctor has not added a profile with this email yet
         if (patient == null) {
-          final email = context.read<AuthProvider>().user!.email;
           return Scaffold(
             appBar: AppBar(
               title: const Text('My Health'),
@@ -87,17 +103,22 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      'Ask your doctor to add you as a patient using this '
-                          'email:\n$email',
+                    const Text(
+                      'Please contact your clinic and ask them to check '
+                          'your account.',
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppColors.greyText),
+                      style: TextStyle(color: AppColors.greyText),
                     ),
                   ],
                 ),
               ),
             ),
           );
+        }
+
+        // First login: the patient must replace the temporary password
+        if (patient.patientCode.isNotEmpty && !patient.passwordSet) {
+          return ChangePasswordScreen(patientId: patient.id, forced: true);
         }
 
         return Scaffold(
@@ -117,7 +138,10 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
                   patient: patient,
                   onSeeHistory: () => setState(() => _index = 1),
                 ),
-                ReadingList(patientId: patient.id),
+                ReadingList(
+                  patientId: patient.id,
+                  monitored: patient.monitoredReadings,
+                ),
                 PatientCareTab(patientId: patient.id),
                 PatientProfileTab(patient: patient),
               ],
@@ -129,7 +153,10 @@ class _PatientHomeScreenState extends State<PatientHomeScreen> {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => AddReadingScreen(patientId: patient.id),
+                  builder: (_) => AddReadingScreen(
+                    patientId: patient.id,
+                    monitored: patient.monitoredReadings,
+                  ),
                 ),
               );
             },

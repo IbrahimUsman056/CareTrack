@@ -49,6 +49,25 @@ class AuthService {
     return AppUser.fromMap(doc.data()!, doc.id);
   }
 
+  // Changes the logged-in user's password (the current one is checked first)
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final user = _auth.currentUser;
+    final email = user?.email;
+    if (user == null || email == null) {
+      throw FirebaseAuthException(code: 'no-current-user');
+    }
+
+    final credential = EmailAuthProvider.credential(
+      email: email,
+      password: currentPassword,
+    );
+    await user.reauthenticateWithCredential(credential);
+    await user.updatePassword(newPassword);
+  }
+
   Future<void> saveUserPhoto(String uid, Uint8List bytes) async {
     await _db
         .collection('users')

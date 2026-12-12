@@ -22,36 +22,40 @@ class PatientDashboardTab extends StatelessWidget {
         builder: (_) => AddReadingScreen(
           patientId: patient.id,
           initialType: type,
+          monitored: patient.monitoredReadings,
         ),
       ),
     );
   }
 
-  Widget _quickAdd(BuildContext context, String type, String label) {
-    return Expanded(
-      child: InkWell(
-        onTap: () => _openAdd(context, type),
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16),
-          decoration: BoxDecoration(
-            color: AppColors.lightGrey,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            children: [
-              Icon(Reading.iconFor(type), color: AppColors.red, size: 28),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
+  // Big tile for a reading the doctor asked for
+  Widget _quickAdd(BuildContext context, String type) {
+    return InkWell(
+      onTap: () => _openAdd(context, type),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        height: 96,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(
+          color: AppColors.lightGrey,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Reading.iconFor(type), color: AppColors.red, size: 28),
+            const SizedBox(height: 6),
+            Text(
+              Reading.labelFor(type),
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -59,6 +63,13 @@ class PatientDashboardTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final assigned = Reading.allTypes
+        .where(patient.monitoredReadings.contains)
+        .toList();
+    final others = Reading.allTypes
+        .where((type) => !patient.monitoredReadings.contains(type))
+        .toList();
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -90,21 +101,77 @@ class PatientDashboardTab extends StatelessWidget {
         ),
         const SizedBox(height: 20),
         const Text(
-          'Add a reading',
+          'Your readings',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
         ),
-        const SizedBox(height: 10),
-        Row(
-          children: [
-            _quickAdd(context, Reading.sugar, 'Blood Sugar'),
-            const SizedBox(width: 10),
-            _quickAdd(context, Reading.bp, 'Blood Pressure'),
-            const SizedBox(width: 10),
-            _quickAdd(context, Reading.weight, 'Weight'),
-          ],
+        const Text(
+          'Chosen by your doctor. Tap one to add a reading.',
+          style: TextStyle(fontSize: 12, color: AppColors.greyText),
         ),
-        const SizedBox(height: 24),
-        ReadingTrends(patientId: patient.id),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const spacing = 10.0;
+            final tileWidth = (constraints.maxWidth - spacing * 2) / 3;
+            return Wrap(
+              spacing: spacing,
+              runSpacing: spacing,
+              children: [
+                for (final type in assigned)
+                  SizedBox(
+                    width: tileWidth,
+                    child: _quickAdd(context, type),
+                  ),
+              ],
+            );
+          },
+        ),
+        if (others.isNotEmpty)
+          Theme(
+            data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+            child: ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: EdgeInsets.zero,
+              iconColor: AppColors.indigo,
+              textColor: AppColors.indigo,
+              title: const Text(
+                'Other readings',
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                'Not required by your doctor, but you can record them if '
+                    'needed',
+                style: TextStyle(fontSize: 12, color: AppColors.greyText),
+              ),
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final type in others)
+                        ActionChip(
+                          avatar: Icon(
+                            Reading.iconFor(type),
+                            size: 18,
+                            color: AppColors.indigo,
+                          ),
+                          label: Text(Reading.chipLabel(type)),
+                          onPressed: () => _openAdd(context, type),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
+          ),
+        const SizedBox(height: 16),
+        ReadingTrends(
+          patientId: patient.id,
+          monitored: patient.monitoredReadings,
+        ),
         Center(
           child: TextButton(
             onPressed: onSeeHistory,

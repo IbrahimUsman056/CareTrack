@@ -7,11 +7,13 @@ import '../services/reading_service.dart';
 class ReadingList extends StatefulWidget {
   final String patientId;
   final bool canDelete;
+  final List<String> monitored;
 
   const ReadingList({
     super.key,
     required this.patientId,
     this.canDelete = true,
+    this.monitored = Reading.defaultMonitored,
   });
 
   @override
@@ -105,12 +107,10 @@ class _ReadingListState extends State<ReadingList> {
           child: Row(
             children: [
               _filterChip('all', 'All'),
-              const SizedBox(width: 8),
-              _filterChip(Reading.sugar, 'Sugar'),
-              const SizedBox(width: 8),
-              _filterChip(Reading.bp, 'Blood Pressure'),
-              const SizedBox(width: 8),
-              _filterChip(Reading.weight, 'Weight'),
+              for (final type in Reading.sortedFor(widget.monitored)) ...[
+                const SizedBox(width: 8),
+                _filterChip(type, Reading.chipLabel(type)),
+              ],
             ],
           ),
         ),
